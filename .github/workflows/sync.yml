@@ -1,0 +1,35 @@
+name: Lista ostrzezen CERT PL
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz i sprawdz liste
+        run: |
+          curl -4 -sS -m 60 --retry 3 -o domains.txt https://hole.cert.pl/domains/v2/domains.txt
+          LINES=$(wc -l < domains.txt)
+          echo "Linii: $LINES"
+          [ "$LINES" -gt 1000 ] || { echo "Za malo linii"; exit 1; }
+          if grep -Evq '^([A-Za-z0-9._-]+)?$' domains.txt; then
+            echo "Niepoprawna zawartosc"; exit 1
+          fi
+
+      - name: Opublikuj na galezi 'list'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir out && mv domains.txt out/ && cd out
+          git init -q -b list
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add domains.txt
+          git commit -qm "Lista CERT PL $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" list
